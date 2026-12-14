@@ -1,0 +1,883 @@
+/* ==========================================================================
+   Сцена: небо, солнце, силуэты, вода и цифры на горизонте
+   ========================================================================== */
+
+.stage {
+  --horizon: 66;           /* линия горизонта, % высоты сцены */
+  --far-min: 1100px;       /* дальний план не сжимается уже этой ширины */
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--sky-1, #000);
+}
+
+.st-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 22% at 50% calc(var(--horizon) * 1%),
+      color-mix(in oklab, var(--sky-3) 80%, white 20%), transparent),
+    linear-gradient(to bottom, var(--sky-1) 0%, var(--sky-2) calc(var(--horizon) * 0.62%), var(--sky-3) calc(var(--horizon) * 1%));
+}
+
+.layer-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 60%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 60%);
+}
+
+.star { fill: #fff; }
+.star-a { opacity: 0.75; }
+.star-b { opacity: 0.4; }
+
+.planet-body { fill: color-mix(in oklab, var(--accent) 38%, var(--sky-1)); }
+.planet-ring-back,
+.planet-ring-front {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sun) 75%, transparent);
+  stroke-width: 3;
+}
+.planet-ring-back { opacity: 0.45; }
+
+.st-sun {
+  position: absolute;
+  left: calc(var(--sun-x) * 1%);
+  top: calc(var(--horizon) * var(--sun-y) * 0.01%);
+  height: calc(var(--sun-r) * 1%);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--sun) 46%, var(--sun) 64%, transparent 70%);
+}
+
+/* ореол вокруг солнца — растёт вместе с ним */
+.st-sun::before {
+  content: '';
+  position: absolute;
+  inset: -130%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--sun) 50%, transparent) 0%, color-mix(in oklab, var(--sun) 16%, transparent) 38%, transparent 70%);
+}
+
+/* дальний план и полоса у горизонта стоят на линии горизонта */
+.st-far,
+.st-front {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - var(--horizon) * 1%);
+  height: 0;
+}
+
+.st-far svg,
+.st-front svg,
+.st-far-reflect svg {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: max(100%, var(--far-min));
+  height: auto;
+  translate: -50% 0;
+}
+
+.sil-back { fill: color-mix(in oklab, var(--sil) 48%, var(--sky-3)); }
+.sil-mid { fill: color-mix(in oklab, var(--sil) 70%, var(--sky-3)); }
+.sil-front { fill: color-mix(in oklab, var(--sil) 92%, var(--sky-3)); }
+.sil-near { fill: var(--sil); }
+.lights { fill: var(--sun); opacity: 0.5; }
+
+/* вода */
+.st-water {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: calc(var(--horizon) * 1%);
+  overflow: hidden;
+  background: linear-gradient(to bottom,
+    color-mix(in oklab, var(--sky-3) 55%, var(--sil)) 0%,
+    color-mix(in oklab, var(--sky-2) 32%, var(--sil)) 40%,
+    var(--sil) 100%);
+}
+
+.st-water::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, color-mix(in oklab, var(--sil) 60%, transparent) 3px 5px);
+  opacity: 0.55;
+}
+
+.st-far-reflect {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0;
+  transform: scaleY(-1);
+  opacity: 0.4;
+}
+
+.st-far-reflect svg {
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+  mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+}
+
+.st-glitter {
+  position: absolute;
+  top: 0;
+  left: calc(var(--sun-x) * 1%);
+  width: calc(var(--sun-r) * 0.55% + 30px);
+  height: 100%;
+  translate: -50% 0;
+  background: repeating-linear-gradient(to bottom, color-mix(in oklab, var(--sun) 85%, transparent) 0 2px, transparent 2px 8px);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 75%);
+  mask-image: linear-gradient(to bottom, #000, transparent 75%);
+  opacity: 0.6;
+  animation: glitter 7s linear infinite;
+}
+
+@keyframes glitter {
+  to { background-position: 0 80px; }
+}
+
+/* цифры и глиф */
+.st-mark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* порядок слоёв задан явно: на плитках глиф уходит за дальний план */
+.st-sky,
+.layer-sky { z-index: 0; }
+.st-sun { z-index: 1; }
+.st-far { z-index: 3; }
+.st-water { z-index: 4; }
+.st-mark { z-index: 5; }
+.st-front { z-index: 6; }
+.st-near { z-index: 7; }
+.st-shade { z-index: 8; }
+
+.st-digits,
+.st-glyph {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--horizon) * 1%);
+  width: auto;
+  translate: -50% -50%;
+  overflow: visible;
+}
+
+/* высота считается от высоты сцены, ширина — из пропорций; на узких экранах упирается в max-width */
+.st-digits { height: calc(var(--horizon) * 1.24%); max-width: 92%; }
+.st-glyph { height: calc(var(--horizon) * 1.04%); max-width: 84%; aspect-ratio: 3 / 2; }
+
+.dg,
+.gl {
+  font-family: var(--font-display);
+  font-weight: 900;
+  fill: var(--sil);
+}
+
+.dg {
+  font-size: 236px;
+  font-feature-settings: 'tnum';
+  fill: color-mix(in oklab, var(--sun) 78%, #fff);
+}
+[data-scene='coast'] .dg { fill: var(--sil); }
+.dg-word { font-size: 236px; letter-spacing: 3px; }
+/* глиф на плитке — светлые буквы на холмах, как знак над городом;
+   на закатном побережье — тёмный силуэт на фоне солнца, как цифры на главном экране */
+.gl {
+  fill: color-mix(in oklab, var(--sun) 78%, #fff);
+  opacity: 0.92;
+}
+[data-scene='coast'] .gl {
+  fill: color-mix(in oklab, var(--sil) 94%, var(--sky-3));
+  opacity: 1;
+}
+
+.refl { opacity: 0.22; }
+[data-scene='coast'] .refl { opacity: 0.3; }
+
+.dl {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 26px;
+  fill: #fff;
+  opacity: 0.92;
+}
+
+@media (max-width: 640px) {
+  .dl { font-size: 44px; }
+}
+
+.dg-out { animation: dg-sink 0.34s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+.dg-in { animation: dg-rise 0.5s cubic-bezier(0.2, 0.75, 0.25, 1) 0.08s both; }
+
+@keyframes dg-sink { to { transform: translateY(240px); } }
+@keyframes dg-rise { from { transform: translateY(240px); } }
+
+/* передний план по краям */
+.st-near {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layer-near {
+  position: absolute;
+  bottom: 0;
+  height: var(--near-h, 84%);
+  width: auto;
+}
+.layer-near-l { left: var(--near-off, -3%); }
+.layer-near-r { right: var(--near-off, -3%); transform: scaleX(-1); }
+
+.st-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 58%, transparent 55%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* ---------- официальный арт: картина над горизонтом, её отражение в мокром асфальте ---------- */
+
+.stage[data-art] {
+  --horizon: 80;
+  background: var(--black);
+}
+
+.st-art,
+.st-art-reflect {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.st-art {
+  top: 0;
+  height: calc(var(--horizon) * 1%);
+}
+
+/* к низу арт темнеет — на этом фоне стоят цифры */
+.st-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.st-art img,
+.st-art-reflect img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--art-pos, 50% 35%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.st-art img.is-ready,
+.st-art-reflect img.is-ready { opacity: 1; }
+
+/* отражение: та же картинка того же размера, перевёрнутая у линии горизонта */
+.st-art-reflect {
+  top: calc(var(--horizon) * 1%);
+  bottom: 0;
+}
+
+.st-art-reflect img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: calc(100% * var(--horizon) / (100 - var(--horizon)));
+  transform: scaleY(-1);
+  filter: blur(3px) brightness(0.5) saturate(1.2);
+}
+
+.st-art-reflect::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 3px, rgba(0, 0, 0, 0.32) 3px 5px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.7) 70%, var(--black) 100%);
+}
+
+/* цифры на арте — светлые, меньше, чтобы не закрывать героев */
+.stage[data-art] .st-digits {
+  height: calc(var(--horizon) * 0.62%);
+  filter: drop-shadow(0 4px 22px rgba(0, 0, 0, 0.55));
+}
+.stage[data-art] .dg { fill: color-mix(in oklab, var(--sun) 22%, #fff); }
+.stage[data-art] .refl { opacity: 0.26; }
+.stage[data-art] .st-glyph { display: none; }
+
+/* ==========================================================================
+   Экран события: главный экран и полноэкранный режим
+   ========================================================================== */
+
+.screen {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--black);
+}
+
+.screen .stage { min-height: max(320px, 44svh); }
+
+.bar {
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+  background: var(--black);
+}
+
+.bar-top {
+  position: relative;
+  padding-top: calc(var(--bar-h) + 12px);
+  padding-bottom: clamp(16px, 2vw, 26px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 48px;
+}
+
+.screen-kicker {
+  margin: 0 0 8px;
+  color: var(--accent, var(--gold));
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.screen-title {
+  margin: 0;
+  max-width: 18ch;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(42px, 6.2vw, 100px);
+  line-height: 0.9;
+  letter-spacing: 0.012em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--white);
+}
+
+.screen-sub {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.screen-sub span:first-child { color: var(--white); font-weight: 600; }
+
+/* правая колонка верхней полосы: главная тема над студией и платформами */
+.bar-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+/* ---------- главная тема: «играть/пауза» и значок звука, без названий ---------- */
+
+.ost {
+  --v: 0.5;                /* громкость, 0…1 — по ней горят столбики */
+  --n: 12;                 /* столбиков в ползунке */
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ost[hidden] { display: none; }
+
+.ost-icon { width: 20px; height: 20px; fill: currentColor; }
+
+/* «играть/пауза» — круг в тонкой рамке, как остальные кнопки сайта */
+.ost-play {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: none;
+  color: var(--white);
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.ost-play > * { grid-area: 1 / 1; }
+.ost-play:hover { border-color: var(--white); background: rgba(255, 255, 255, 0.07); }
+
+.ost-i-play { translate: 1px 0; }   /* треугольник оптически по центру круга */
+.ost-i-pause,
+.ost-i-out,
+.ost-eq { display: none; }
+.ost-i-out { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* играет: эквалайзер стоит на линии и отражается под ней — как цифры на горизонте */
+.ost-eq {
+  position: relative;
+  width: 19px;
+  height: 24px;
+  overflow: hidden;
+}
+.ost-eq-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.ost-eq-row.is-refl {
+  top: 15px;
+  scale: 1 -1;
+  opacity: 0.32;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent 75%);
+  mask-image: linear-gradient(to top, #000, transparent 75%);
+}
+.ost-eq i {
+  width: 3px;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: 50% 100%;
+}
+/* без анимации («уменьшить движение») столбики стоят разной высоты */
+.ost-eq i:nth-child(1) { scale: 1 0.55; }
+.ost-eq i:nth-child(2) { scale: 1 0.9; }
+.ost-eq i:nth-child(3) { scale: 1 0.4; }
+.ost-eq i:nth-child(4) { scale: 1 0.7; }
+
+.ost[data-state='playing'] .ost-eq i { animation: ost-eq 0.8s ease-in-out infinite alternate; }
+.ost[data-state='playing'] .ost-eq i:nth-child(2) { animation-duration: 1.05s; animation-delay: -0.5s; }
+.ost[data-state='playing'] .ost-eq i:nth-child(3) { animation-duration: 0.7s; animation-delay: -0.25s; }
+.ost[data-state='playing'] .ost-eq i:nth-child(4) { animation-duration: 1.2s; animation-delay: -0.8s; }
+
+/* грузится: столбики низко и дышат по очереди */
+.ost[data-state='loading'] .ost-eq i { scale: 1 0.22; animation: ost-load 1.1s ease-in-out infinite; }
+.ost[data-state='loading'] .ost-eq i:nth-child(2) { animation-delay: 0.14s; }
+.ost[data-state='loading'] .ost-eq i:nth-child(3) { animation-delay: 0.28s; }
+.ost[data-state='loading'] .ost-eq i:nth-child(4) { animation-delay: 0.42s; }
+
+/* без звука: эквалайзер лежит */
+.ost.is-quiet .ost-eq i { animation: none; scale: 1 0.14; }
+
+@keyframes ost-eq {
+  from { scale: 1 0.22; }
+  to { scale: 1 1; }
+}
+@keyframes ost-load {
+  50% { scale: 1 0.6; }
+}
+
+.ost:is([data-state='playing'], [data-state='loading']) .ost-i-play { display: none; }
+.ost:is([data-state='playing'], [data-state='loading']) .ost-eq { display: block; }
+.ost[data-state='playing'] .ost-play { border-color: color-mix(in oklab, var(--accent) 70%, transparent); }
+
+/* наведение или фокус с клавиатуры на играющую тему: вместо эквалайзера — пауза */
+@media (hover: hover) {
+  .ost[data-state='playing'] .ost-play:hover .ost-eq { display: none; }
+  .ost[data-state='playing'] .ost-play:hover .ost-i-pause { display: block; }
+}
+.ost[data-state='playing'] .ost-play:focus-visible .ost-eq { display: none; }
+.ost[data-state='playing'] .ost-play:focus-visible .ost-i-pause { display: block; }
+
+/* ждёт первого нажатия на странице: кнопка в цвет игры, от неё расходятся круги */
+.ost[data-state='wait'] .ost-play { border-color: var(--accent); color: var(--accent); }
+.ost[data-state='wait'] .ost-play::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: ost-ping 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+@keyframes ost-ping {
+  from { opacity: 0.85; }
+  to { opacity: 0; scale: 1.6; }
+}
+
+/* здесь не играет: в круге стрелка — кнопка открывает тему на YouTube */
+.ost[data-state='error'] .ost-play { color: var(--dim); }
+.ost[data-state='error'] .ost-play:hover { color: var(--white); }
+.ost[data-state='error'] .ost-i-play { display: none; }
+.ost[data-state='error'] .ost-i-out { display: block; }
+
+/* значок звука: без рамки, тише кнопки; волны — по громкости, крестик — без звука */
+.ost-sound {
+  position: relative;
+  flex: none;
+}
+.ost-mute {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--dim);
+  transition: color 0.15s;
+}
+.ost-mute:hover,
+.ost-sound:hover .ost-mute { color: var(--white); }
+.ost-i-sound { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ost-i-sound .sp-body { fill: currentColor; }
+.ost .sp-x { display: none; }
+.ost[data-level='1'] .sp-w2,
+.ost[data-level='0'] .sp-w1,
+.ost[data-level='0'] .sp-w2 { display: none; }
+.ost[data-level='0'] .sp-x { display: inline; }
+
+/* громкость выезжает слева от значка: столбики встают из-за линии по очереди, от значка наружу,
+   и отражаются под ней. Горят до выбранного уровня, граничный — частично, поэтому ползунок
+   двигается плавно. Поверх — настоящий ползунок, только прозрачный: мышь, клавиатура, экранные чтецы.
+   Поле шире столбиков: курсор переходит со значка на громкость, и она не прячется */
+.ost-vol {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  z-index: 2;
+  padding: 0 6px 0 12px;
+  background: var(--black);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease 0.15s;
+}
+@media (hover: hover) {
+  .ost-sound:hover .ost-vol { opacity: 1; pointer-events: auto; transition-delay: 0s; }
+}
+.ost-sound:has(.ost-range:focus-visible) .ost-vol,
+.ost-sound:has(.ost-range:active) .ost-vol { opacity: 1; pointer-events: auto; transition-delay: 0s; }
+/* на телефоне громкость — кнопками телефона, значок только выключает звук; iOS громкость менять не даёт */
+@media (hover: none) {
+  .ost-vol { display: none; }
+}
+.ost.is-fixed .ost-vol { display: none; }
+
+.ost-meter {
+  position: relative;
+  display: block;
+  width: 81px;              /* 12 столбиков по 4 px и 11 промежутков по 3 px */
+  height: 44px;
+  border-radius: 4px;
+}
+.ost-bars {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  right: 0;
+  height: 19px;             /* линия — на 24 px, как у эквалайзера в кнопке */
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.ost-bars.is-refl {
+  top: 25px;
+  scale: 1 -1;
+  opacity: 0.3;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent 70%);
+  mask-image: linear-gradient(to top, #000, transparent 70%);
+}
+.ost-bars i {
+  position: relative;
+  width: 4px;
+  height: calc(5px + 14px * var(--i) / (var(--n) - 1));
+  background: rgba(255, 255, 255, 0.24);
+  transform-origin: 50% 100%;
+  scale: 1 0;
+  transition: scale 0.35s cubic-bezier(0.2, 0.75, 0.25, 1) calc((var(--n) - 1 - var(--i)) * 18ms), background-color 0.15s;
+}
+.ost-bars i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: clamp(0, calc(var(--v) * var(--n) - var(--i)), 1);
+}
+.ost-vol:is(:hover, :has(.ost-range:focus-visible), :has(.ost-range:active)) .ost-bars i { background: rgba(255, 255, 255, 0.34); }
+@media (hover: hover) {
+  .ost-sound:hover .ost-bars i { scale: 1 1; }
+}
+.ost-sound:has(.ost-range:focus-visible) .ost-bars i,
+.ost-sound:has(.ost-range:active) .ost-bars i { scale: 1 1; }
+.ost-meter:has(.ost-range:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.ost-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  background: none;
+}
+/* бегунок узкий: значение под курсором совпадает со столбиком под курсором */
+.ost-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2px; height: 44px; }
+.ost-range::-moz-range-thumb { width: 2px; height: 44px; border: 0; border-radius: 0; }
+
+/* невидимый плеер YouTube: он есть на странице, но под её фоном и прозрачный */
+.ost-host {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: -1;
+  width: 200px;
+  height: 200px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bar-bottom {
+  padding-top: clamp(18px, 2vw, 26px);
+  padding-bottom: clamp(22px, 2.8vw, 36px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 48px;
+}
+
+.when-date {
+  margin: 0;
+  text-wrap: balance;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(26px, 2.5vw, 36px);
+  line-height: 1;
+  color: var(--white);
+}
+
+.when-note {
+  margin: 8px 0 0;
+  max-width: 62ch;
+  color: var(--dim);
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .bar-bottom { grid-template-columns: minmax(0, 1fr); }
+  .actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+@media (max-width: 640px) {
+  .bar-top { flex-direction: column; align-items: flex-start; }
+  .screen-sub { align-items: flex-start; text-align: left; }
+  /* на телефоне кнопки темы — в одной строке со студией и платформами, у правого края */
+  .bar-side { align-self: stretch; flex-direction: row; align-items: center; justify-content: space-between; }
+  .bar-side .ost { order: 1; }
+  .bar-bottom { grid-template-columns: 1fr; }
+  .stage { --horizon: 70; --near-h: 62%; --near-off: -16%; --far-min: 760px; }
+}
+
+/* ---------- первое появление: кадр раскрывается от линии горизонта ---------- */
+
+/* место под главный экран занято с самого начала: разделы ниже не прыгают, пока он строится */
+.hero {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+/* Пока скрипты и шрифты не готовы (body.is-loading), видна только чёрная сцена: ни запасных
+   шрифтов, ни заголовков, которые потом съедут вниз. Шапка проявляется вместе с кадром.
+   Если скрипты не загрузились совсем, через 4 секунды всё покажется само. */
+body.is-loading .topbar,
+body.is-loading main > :not(.hero),
+body.is-loading .footer,
+body.is-loading .theater {
+  visibility: hidden;
+  /* !important — чтобы режим «уменьшить движение», который обнуляет задержки анимаций, не показал всё сразу */
+  animation: tm-failsafe 0.01s linear 4s forwards !important;
+}
+body.is-loading .topbar,
+body.is-loading .theater { opacity: 0; }
+
+@keyframes tm-failsafe {
+  to { visibility: visible; opacity: 1; }
+}
+
+.hero .stage {
+  clip-path: inset(0);
+  transition: clip-path 1.25s cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+/* цифры поднимаются из-за горизонта по очереди слева направо, подписи «дни», «часы»… —
+   вместе со своей группой. Очерёдность --i ставит stage.js: у цифры — номер ячейки,
+   у подписи — середина её группы. Слово («Вышла», год) — одна ячейка, у него и подписи --i нет, то есть 0 */
+.hero .st-digits .dc { transition: transform 0.9s cubic-bezier(0.2, 0.75, 0.25, 1); }
+.hero .st-digits .dl { transition: opacity 0.7s ease, transform 0.9s cubic-bezier(0.2, 0.75, 0.25, 1); }
+.hero .st-digits :is(.dc, .dl) { transition-delay: calc(0.75s + var(--i, 0) * 0.06s); }
+
+.hero .screen-title,
+.hero .screen-kicker,
+.hero .bar-side > *,
+.hero .bar-bottom > * {
+  transition: opacity 0.8s ease 0.5s, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s;
+}
+
+body.is-loading .hero .stage { clip-path: inset(50% 0 50% 0); }
+body.is-loading .hero .st-digits .dc { transform: translateY(250px); }
+/* при «уменьшить движение» подписи, как и цифры, видны сразу */
+@media (prefers-reduced-motion: no-preference) {
+  body.is-loading .hero .st-digits .dl { opacity: 0; transform: translateY(30px); }
+}
+body.is-loading .hero .screen-title,
+body.is-loading .hero .screen-kicker,
+body.is-loading .hero .bar-side > *,
+body.is-loading .hero .bar-bottom > * { opacity: 0; transform: translateY(14px); }
+
+/* ---------- полноэкранный режим ---------- */
+
+.theater {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--black);
+  color: var(--paper);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.theater::backdrop { background: var(--black); }
+.theater[open] { animation: theater-in 0.35s ease; }
+.theater { transition: opacity 0.5s ease; }   /* открыт по ссылке при загрузке — проявляется вместе со страницей */
+
+@keyframes theater-in {
+  from { opacity: 0; }
+}
+
+.theater .screen { min-height: 100%; }
+.theater .bar-top { padding-top: 76px; }
+
+.theater-close {
+  position: absolute;
+  top: 16px;
+  right: var(--pad);
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+.theater-close:hover { border-color: var(--white); }
+
+
+/* описание, переносы и подпись арта — под первым экраном */
+.about {
+  max-width: calc(70ch + var(--pad) * 2);
+  padding: 4px var(--pad) 56px;
+}
+.about p { margin: 0 0 8px; font-size: 16px; }
+.about-actions { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+.about-history { color: var(--dim); }
+.about .about-credit { margin-top: 14px; color: var(--faint); font-size: 13px; }
+.about-credit a { color: var(--dim); text-underline-offset: 2px; }
+.about-credit a:hover { color: var(--white); }
+.about-history strong { color: var(--white); font-weight: 600; }
+
+/* ---------- момент релиза ---------- */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-content: center;
+  padding: 0 var(--pad);
+  text-align: center;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  background: linear-gradient(to bottom, transparent 30%, rgba(0, 0, 0, 0.8) 30% 70%, transparent 70%);
+}
+
+.splash.is-on {
+  visibility: visible;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash.is-on { animation: splash 5.2s ease both; }
+  .splash.is-on .splash-word { animation: splash-word 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+}
+
+.splash-word {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(80px, 15vw, 220px);
+  line-height: 0.85;
+  text-transform: uppercase;
+  color: var(--gold);
+  -webkit-text-stroke: 4px var(--black);
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 var(--black);
+}
+
+.splash-title {
+  margin: 10px 0 0;
+  font-size: clamp(18px, 2vw, 26px);
+  font-weight: 600;
+  color: var(--white);
+}
+
+@keyframes splash {
+  0% { opacity: 0; }
+  6% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes splash-word {
+  from { opacity: 0; transform: scale(1.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-glitter { animation: none; }
+  .st-art img,
+  .st-art-reflect img { transition: none; }
+  body.is-loading .hero .stage { clip-path: inset(0); }
+  body.is-loading .hero .st-digits .dc { transform: none; }
+}
