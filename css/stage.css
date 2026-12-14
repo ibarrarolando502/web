@@ -313,9 +313,10 @@
     linear-gradient(to bottom, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.7) 70%, var(--black) 100%);
 }
 
-/* цифры на арте — светлые, меньше, чтобы не закрывать героев */
+/* цифры на арте — светлые, меньше, чтобы не закрывать героев. Запас высоты экрана (--extra)
+   из их размера вычтен: сцена выросла ради картинки, цифры остались прежними */
 .stage[data-art] .st-digits {
-  height: calc(var(--horizon) * 0.62%);
+  height: calc(var(--horizon) * 0.62% - var(--horizon) * 0.0062 * var(--extra, 0px));
   filter: drop-shadow(0 4px 22px rgba(0, 0, 0, 0.55));
 }
 .stage[data-art] .dg { fill: color-mix(in oklab, var(--sun) 22%, #fff); }
@@ -326,11 +327,13 @@
    Экран события: главный экран и полноэкранный режим
    ========================================================================== */
 
+/* экран на --extra выше окна: весь запас достаётся сцене с артом, полоса с датой уходит чуть ниже края */
 .screen {
+  --extra: 3svh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 100vh;
-  min-height: 100svh;
+  min-height: 103vh;
+  min-height: calc(100svh + var(--extra));
   background: var(--black);
 }
 
@@ -385,155 +388,85 @@
 }
 .screen-sub span:first-child { color: var(--white); font-weight: 600; }
 
-/* правая колонка верхней полосы: главная тема над студией и платформами */
+/* правая колонка верхней полосы: студия и платформы */
 .bar-side {
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 16px;
 }
 
 /* ---------- главная тема: «играть/пауза» и значок звука, без названий ---------- */
 
+/* Плеер стоит в шапке слева от переключателя языков, а на странице игры — слева от «Закрыть».
+   Обе кнопки — в одной тонкой рамке-капсуле той же высоты, что переключатель языков;
+   выдвинулась громкость — капсула растёт влево вместе с ней */
 .ost {
   --v: 0.5;                /* громкость, 0…1 — по ней горят столбики */
   --n: 12;                 /* столбиков в ползунке */
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
 }
 .ost[hidden] { display: none; }
 
-.ost-icon { width: 20px; height: 20px; fill: currentColor; }
+.ost-icon { width: 18px; height: 18px; fill: currentColor; }
 
-/* «играть/пауза» — круг в тонкой рамке, как остальные кнопки сайта */
+/* «играть/пауза» — значок в общей капсуле, того же цвета, что значок звука; при наведении светлеет,
+   и под ним проступает круг */
 .ost-play {
   position: relative;
   flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 0;
   border-radius: 50%;
   background: none;
-  color: var(--white);
-  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+  color: var(--dim);
+  transition: background-color 0.15s, color 0.15s;
 }
 .ost-play > * { grid-area: 1 / 1; }
-.ost-play:hover { border-color: var(--white); background: rgba(255, 255, 255, 0.07); }
+.ost-play:hover { background: rgba(255, 255, 255, 0.07); color: var(--white); }
 
 .ost-i-play { translate: 1px 0; }   /* треугольник оптически по центру круга */
 .ost-i-pause,
-.ost-i-out,
-.ost-eq { display: none; }
+.ost-i-out { display: none; }
 .ost-i-out { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* играет: эквалайзер стоит на линии и отражается под ней — как цифры на горизонте */
-.ost-eq {
-  position: relative;
-  width: 19px;
-  height: 24px;
-  overflow: hidden;
-}
-.ost-eq-row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 14px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-.ost-eq-row.is-refl {
-  top: 15px;
-  scale: 1 -1;
-  opacity: 0.32;
-  -webkit-mask-image: linear-gradient(to top, #000, transparent 75%);
-  mask-image: linear-gradient(to top, #000, transparent 75%);
-}
-.ost-eq i {
-  width: 3px;
-  height: 100%;
-  background: var(--accent);
-  transform-origin: 50% 100%;
-}
-/* без анимации («уменьшить движение») столбики стоят разной высоты */
-.ost-eq i:nth-child(1) { scale: 1 0.55; }
-.ost-eq i:nth-child(2) { scale: 1 0.9; }
-.ost-eq i:nth-child(3) { scale: 1 0.4; }
-.ost-eq i:nth-child(4) { scale: 1 0.7; }
-
-.ost[data-state='playing'] .ost-eq i { animation: ost-eq 0.8s ease-in-out infinite alternate; }
-.ost[data-state='playing'] .ost-eq i:nth-child(2) { animation-duration: 1.05s; animation-delay: -0.5s; }
-.ost[data-state='playing'] .ost-eq i:nth-child(3) { animation-duration: 0.7s; animation-delay: -0.25s; }
-.ost[data-state='playing'] .ost-eq i:nth-child(4) { animation-duration: 1.2s; animation-delay: -0.8s; }
-
-/* грузится: столбики низко и дышат по очереди */
-.ost[data-state='loading'] .ost-eq i { scale: 1 0.22; animation: ost-load 1.1s ease-in-out infinite; }
-.ost[data-state='loading'] .ost-eq i:nth-child(2) { animation-delay: 0.14s; }
-.ost[data-state='loading'] .ost-eq i:nth-child(3) { animation-delay: 0.28s; }
-.ost[data-state='loading'] .ost-eq i:nth-child(4) { animation-delay: 0.42s; }
-
-/* без звука: эквалайзер лежит */
-.ost.is-quiet .ost-eq i { animation: none; scale: 1 0.14; }
-
-@keyframes ost-eq {
-  from { scale: 1 0.22; }
-  to { scale: 1 1; }
-}
-@keyframes ost-load {
-  50% { scale: 1 0.6; }
-}
-
+/* играет или грузится: вместо треугольника — пауза, без анимации */
 .ost:is([data-state='playing'], [data-state='loading']) .ost-i-play { display: none; }
-.ost:is([data-state='playing'], [data-state='loading']) .ost-eq { display: block; }
-.ost[data-state='playing'] .ost-play { border-color: color-mix(in oklab, var(--accent) 70%, transparent); }
+.ost:is([data-state='playing'], [data-state='loading']) .ost-i-pause { display: block; }
 
-/* наведение или фокус с клавиатуры на играющую тему: вместо эквалайзера — пауза */
-@media (hover: hover) {
-  .ost[data-state='playing'] .ost-play:hover .ost-eq { display: none; }
-  .ost[data-state='playing'] .ost-play:hover .ost-i-pause { display: block; }
-}
-.ost[data-state='playing'] .ost-play:focus-visible .ost-eq { display: none; }
-.ost[data-state='playing'] .ost-play:focus-visible .ost-i-pause { display: block; }
-
-/* ждёт первого нажатия на странице: кнопка в цвет игры, от неё расходятся круги */
-.ost[data-state='wait'] .ost-play { border-color: var(--accent); color: var(--accent); }
-.ost[data-state='wait'] .ost-play::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--accent);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: ost-ping 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
-}
+/* ждёт первого нажатия на странице: треугольник мягко мигает */
+.ost[data-state='wait'] .ost-i-play { animation: ost-ping 1.6s ease-in-out infinite alternate; }
 @keyframes ost-ping {
-  from { opacity: 0.85; }
-  to { opacity: 0; scale: 1.6; }
+  to { opacity: 0.35; }
 }
 
-/* здесь не играет: в круге стрелка — кнопка открывает тему на YouTube */
-.ost[data-state='error'] .ost-play { color: var(--dim); }
-.ost[data-state='error'] .ost-play:hover { color: var(--white); }
-.ost[data-state='error'] .ost-i-play { display: none; }
-.ost[data-state='error'] .ost-i-out { display: block; }
+/* файл не загрузился: в круге стрелка — кнопка открывает тему на YouTube (без ссылки — треугольник, «ещё раз») */
+.ost[data-state='error'].has-yt .ost-i-play { display: none; }
+.ost[data-state='error'].has-yt .ost-i-out { display: block; }
 
-/* значок звука: без рамки, тише кнопки; волны — по громкости, крестик — без звука */
+/* значок звука — справа от кнопки; волны — по громкости, крестик — без звука.
+   Громкость стоит в разметке после значка (Tab со значка переходит на неё), а на экране — слева от него */
 .ost-sound {
-  position: relative;
   flex: none;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
 }
 .ost-mute {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 44px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -551,52 +484,54 @@
 .ost[data-level='0'] .sp-w2 { display: none; }
 .ost[data-level='0'] .sp-x { display: inline; }
 
-/* громкость выезжает слева от значка: столбики встают из-за линии по очереди, от значка наружу,
-   и отражаются под ней. Горят до выбранного уровня, граничный — частично, поэтому ползунок
-   двигается плавно. Поверх — настоящий ползунок, только прозрачный: мышь, клавиатура, экранные чтецы.
-   Поле шире столбиков: курсор переходит со значка на громкость, и она не прячется */
+/* громкость раздвигается между кнопкой и значком: значок стоит у края на месте, кнопка отъезжает влево.
+   Столбики встают из-за линии по очереди, от значка наружу, и отражаются под ней. Горят до выбранного
+   уровня, граничный — частично, поэтому ползунок двигается плавно. Поверх — настоящий ползунок, только
+   прозрачный: мышь, клавиатура, экранные чтецы. Поле шире столбиков: курсор переходит со значка
+   на громкость, и она не прячется. Сверху и снизу запас под рамку фокуса */
 .ost-vol {
-  position: absolute;
-  top: 0;
-  right: 100%;
-  z-index: 2;
-  padding: 0 6px 0 12px;
-  background: var(--black);
+  display: block;
+  width: 0;
+  margin: -3px 0;
+  padding: 3px 0;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease 0.15s;
+  transition: width 0.3s cubic-bezier(0.2, 0.75, 0.25, 1) 0.15s, opacity 0.2s ease 0.15s;
 }
+.ost-vol .ost-meter { margin: 0 6px 0 12px; }
 @media (hover: hover) {
-  .ost-sound:hover .ost-vol { opacity: 1; pointer-events: auto; transition-delay: 0s; }
+  .ost-sound:hover .ost-vol { width: 99px; opacity: 1; pointer-events: auto; transition-delay: 0s; }
 }
 .ost-sound:has(.ost-range:focus-visible) .ost-vol,
-.ost-sound:has(.ost-range:active) .ost-vol { opacity: 1; pointer-events: auto; transition-delay: 0s; }
-/* на телефоне громкость — кнопками телефона, значок только выключает звук; iOS громкость менять не даёт */
+.ost-sound:has(.ost-range:active) .ost-vol { width: 99px; opacity: 1; pointer-events: auto; transition-delay: 0s; }
+/* где громкость не поменять, значка нет совсем: iPhone и iPad не дают сайтам менять громкость
+   (там значок и не создаётся), а на сенсорных экранах ползунку не выехать — громкость там
+   меняют кнопки устройства */
 @media (hover: none) {
-  .ost-vol { display: none; }
+  .ost-sound { display: none; }
 }
-.ost.is-fixed .ost-vol { display: none; }
 
 .ost-meter {
   position: relative;
   display: block;
   width: 81px;              /* 12 столбиков по 4 px и 11 промежутков по 3 px */
-  height: 44px;
+  height: 26px;
   border-radius: 4px;
 }
 .ost-bars {
   position: absolute;
-  top: 5px;
+  top: 6px;
   left: 0;
   right: 0;
-  height: 19px;             /* линия — на 24 px, как у эквалайзера в кнопке */
+  height: 12px;             /* линия — на 18 px, по низу значков звука и паузы */
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   pointer-events: none;
 }
 .ost-bars.is-refl {
-  top: 25px;
+  top: 19px;
   scale: 1 -1;
   opacity: 0.3;
   -webkit-mask-image: linear-gradient(to top, #000, transparent 70%);
@@ -605,8 +540,8 @@
 .ost-bars i {
   position: relative;
   width: 4px;
-  height: calc(5px + 14px * var(--i) / (var(--n) - 1));
-  background: rgba(255, 255, 255, 0.24);
+  height: calc(3px + 9px * var(--i) / (var(--n) - 1));
+  background: rgba(255, 255, 255, 0.16);
   transform-origin: 50% 100%;
   scale: 1 0;
   transition: scale 0.35s cubic-bezier(0.2, 0.75, 0.25, 1) calc((var(--n) - 1 - var(--i)) * 18ms), background-color 0.15s;
@@ -615,16 +550,16 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--accent);
+  background: var(--accent, var(--white));
   opacity: clamp(0, calc(var(--v) * var(--n) - var(--i)), 1);
 }
-.ost-vol:is(:hover, :has(.ost-range:focus-visible), :has(.ost-range:active)) .ost-bars i { background: rgba(255, 255, 255, 0.34); }
+.ost-vol:is(:hover, :has(.ost-range:focus-visible), :has(.ost-range:active)) .ost-bars i { background: rgba(255, 255, 255, 0.22); }
 @media (hover: hover) {
   .ost-sound:hover .ost-bars i { scale: 1 1; }
 }
 .ost-sound:has(.ost-range:focus-visible) .ost-bars i,
 .ost-sound:has(.ost-range:active) .ost-bars i { scale: 1 1; }
-.ost-meter:has(.ost-range:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ost-meter:has(.ost-range:focus-visible) { outline: 2px solid var(--gold); outline-offset: 1px; }
 
 .ost-range {
   position: absolute;
@@ -640,21 +575,8 @@
   background: none;
 }
 /* бегунок узкий: значение под курсором совпадает со столбиком под курсором */
-.ost-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2px; height: 44px; }
-.ost-range::-moz-range-thumb { width: 2px; height: 44px; border: 0; border-radius: 0; }
-
-/* невидимый плеер YouTube: он есть на странице, но под её фоном и прозрачный */
-.ost-host {
-  position: fixed;
-  left: 0;
-  bottom: 0;
-  z-index: -1;
-  width: 200px;
-  height: 200px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
+.ost-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2px; height: 26px; }
+.ost-range::-moz-range-thumb { width: 2px; height: 26px; border: 0; border-radius: 0; }
 
 .bar-bottom {
   padding-top: clamp(18px, 2vw, 26px);
@@ -697,9 +619,7 @@
 @media (max-width: 640px) {
   .bar-top { flex-direction: column; align-items: flex-start; }
   .screen-sub { align-items: flex-start; text-align: left; }
-  /* на телефоне кнопки темы — в одной строке со студией и платформами, у правого края */
-  .bar-side { align-self: stretch; flex-direction: row; align-items: center; justify-content: space-between; }
-  .bar-side .ost { order: 1; }
+  .bar-side { align-items: flex-start; }
   .bar-bottom { grid-template-columns: 1fr; }
   .stage { --horizon: 70; --near-h: 62%; --near-off: -16%; --far-min: 760px; }
 }
@@ -760,6 +680,34 @@ body.is-loading .hero .screen-kicker,
 body.is-loading .hero .bar-side > *,
 body.is-loading .hero .bar-bottom > * { opacity: 0; transform: translateY(14px); }
 
+/* ---------- смена события на главном экране ---------- */
+
+/* Уход быстрее появления: цифры уходят за горизонт, подписи гаснут, кадр сходится в линию.
+   Потом app.js ставит новое событие и снимает .is-leaving — кадр раскрывается так же, как при загрузке */
+.hero.is-leaving .stage {
+  clip-path: inset(50% 0 50% 0);
+  transition-duration: 0.6s;
+  transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+}
+.hero.is-leaving .st-digits .dc {
+  transform: translateY(250px);
+  transition-duration: 0.4s;
+  transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+  transition-delay: calc(var(--i, 0) * 0.02s);
+}
+.hero.is-leaving .st-digits .dl {
+  opacity: 0;
+  transform: translateY(30px);
+  transition-duration: 0.3s;
+  transition-delay: 0s;
+}
+.hero.is-leaving :is(.screen-title, .screen-kicker, .bar-side > *, .bar-bottom > *) {
+  opacity: 0;
+  transform: translateY(14px);
+  transition-duration: 0.35s;
+  transition-delay: 0s;
+}
+
 /* ---------- полноэкранный режим ---------- */
 
 .theater {
@@ -785,13 +733,18 @@ body.is-loading .hero .bar-bottom > * { opacity: 0; transform: translateY(14px);
   from { opacity: 0; }
 }
 
-.theater .screen { min-height: 100%; }
+.theater .screen { min-height: calc(100% + var(--extra)); }
 .theater .bar-top { padding-top: 76px; }
 
-.theater-close {
+.theater-top {
   position: absolute;
   top: 16px;
   right: var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.theater-close {
   min-height: 40px;
   padding: 0 18px;
   border: 1px solid rgba(255, 255, 255, 0.3);
@@ -810,6 +763,7 @@ body.is-loading .hero .bar-bottom > * { opacity: 0; transform: translateY(14px);
 }
 .about p { margin: 0 0 8px; font-size: 16px; }
 .about-actions { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+.about-actions:empty { display: none; }   /* событие вышло не сегодня — закреплять на главной нечего */
 .about-history { color: var(--dim); }
 .about .about-credit { margin-top: 14px; color: var(--faint); font-size: 13px; }
 .about-credit a { color: var(--dim); text-underline-offset: 2px; }
