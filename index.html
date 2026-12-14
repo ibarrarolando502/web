@@ -41,6 +41,8 @@
         <span class="clock-time" id="clock">--:--:--</span>
         <span class="clock-zone" id="clockZone"></span>
       </p>
+      <!-- главная тема игры на главном экране: «играть/пауза» и звук (js/ost.js) -->
+      <div class="ost" id="ostBar" hidden></div>
       <div class="lang" role="group" aria-label="Язык" data-i18n-attr="aria-label:lang.label">
         <button class="lang-btn" type="button" data-lang="ru" lang="ru" title="Русский" aria-pressed="true">RU</button>
         <button class="lang-btn" type="button" data-lang="en" lang="en" title="English" aria-pressed="false">EN</button>
@@ -144,8 +146,6 @@
           <h1 class="screen-title" data-ref="title"></h1>
         </div>
         <div class="bar-side">
-          <!-- главная тема игры: кнопка, название, громкость (js/ost.js) -->
-          <div class="ost" data-ref="ost" hidden></div>
           <p class="screen-sub" data-ref="sub"></p>
         </div>
       </div>
