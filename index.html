@@ -11,15 +11,11 @@
        браузер блокирует такую предзагрузку и пишет ошибки в консоль, а шрифты всё равно приходят через @font-face -->
   <script>
     if (location.protocol !== 'file:') {
-      ['FiraSansExtraCondensed-900', 'FiraSansExtraCondensed-700', 'Onest-400', 'Onest-500', 'Onest-600'].forEach((name) => {
-        const link = document.createElement('link');
-        link.rel = 'preload';
-        link.as = 'font';
-        link.type = 'font/woff2';
-        link.crossOrigin = 'anonymous';
-        link.href = `assets/fonts/${name}.woff2`;
-        document.head.appendChild(link);
-      });
+      for (const name of ['FiraSansExtraCondensed-900', 'FiraSansExtraCondensed-700', 'Onest-400', 'Onest-500', 'Onest-600']) {
+        document.head.append(Object.assign(document.createElement('link'), {
+          rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous', href: `assets/fonts/${name}.woff2`
+        }));
+      }
     }
   </script>
   <link rel="stylesheet" href="css/base.css">
