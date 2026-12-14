@@ -16,7 +16,13 @@
 
   const KEY_CUSTOM = 'tminus.custom.v1';
   const KEY_PIN = 'tminus.pinned.v1';
-  const GRACE = 3 * TM.DAY;   // вышедший главный релиз ещё три дня держится на главном экране
+
+  /* Вышедшее событие стоит на главном экране до конца дня выхода по времени зрителя: в сам день релиза
+     там «Вышла», а с полуночи — отсчёт до следующего главного релиза. Так же и с закреплённым */
+  function heroEnd(ev) {
+    const d = new Date(ev.at);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  }
 
   const PRESETS = {
     coast: { name: 'scene.coast', palette: { sky: ['#1d0b3a', '#8f1f6b', '#ff7b47'], sun: '#ffd27a', sil: '#14061f', accent: '#ff3f8e' } },
@@ -198,26 +204,56 @@
     const pin = pinnedId();
     if (pin) {
       const ev = byId(pin);
-      if (ev && t - ev.at < GRACE) return { ev, kicker: T('kicker.pinned'), pinned: true };
+      if (ev && t < heroEnd(ev)) return { ev, kicker: T('kicker.pinned'), pinned: true };
     }
-    const feat = all.filter((e) => e.featured && !e.tba && t - e.at < GRACE).sort((a, b) => a.at - b.at)[0];
-    if (feat) return { ev: feat, kicker: T('kicker.featured') };
+    // главный релиз — ближайшее событие с featured; вышедшее уступает место следующему после дня выхода
+    const feat = all.filter((e) => e.featured && !e.tba && t < heroEnd(e)).sort((a, b) => a.at - b.at)[0];
+    if (feat) return { ev: feat, kicker: T(feat.kind === 'event' ? 'kicker.featuredEvent' : 'kicker.featured') };
     const next = all.filter((e) => e.at > t && !e.tba).sort((a, b) => a.at - b.at)[0];
     if (next) return { ev: next, kicker: T('kicker.next') };
     const last = all.slice().sort((a, b) => b.at - a.at)[0];
     return last ? { ev: last, kicker: T('kicker.last') } : null;
   }
 
+  function putHero(pick) {
+    hero.show(pick.ev, { kicker: pick.kicker });
+    // на главном экране звучит тема той игры, что на нём стоит: закреплённой, а если её нет — главного релиза
+    Ost.hero($('#ostBar'), pick.ev);
+  }
+
+  /* Смена события на главном экране на глазах у зрителя (например, в полночь после дня релиза):
+     цифры уходят за горизонт, подписи гаснут, кадр сходится в линию — и раскрывается уже с новым
+     событием, как при загрузке страницы. В фоновой вкладке и при «уменьшить движение» — сразу */
+  const LEAVE_MS = 650;
   let heroKey = '';
+  let heroTurn = 0;   // номер смены: шаги прерванной смены ничего не трогают
+
   function refreshHero(force) {
     const pick = pickHero(TM.now());
     if (!pick) return;
     const key = pick.ev.id + '|' + pick.kicker;
     if (!force && key === heroKey) return;
     heroKey = key;
-    hero.show(pick.ev, { kicker: pick.kicker });
-    // главная тема звучит на главном экране, только если игру закрепили
-    Ost.hero(hero.refs.ost, pick.pinned ? pick.ev : null);
+    const turn = ++heroTurn;
+    const moved = hero.event && hero.event.id !== pick.ev.id;
+    if (!moved || !ready || document.hidden || reduceMotion.matches) {
+      heroBox.classList.remove('is-leaving');
+      putHero(pick);
+      return;
+    }
+    heroBox.classList.add('is-leaving');
+    setTimeout(() => {
+      if (turn !== heroTurn) return;
+      putHero(pick);
+      // кадр раскрывается, когда арт готов (но не дольше полутора секунд)
+      const img = hero.refs.stage.querySelector('.st-art img');
+      const art = img && img.decode ? img.decode().catch(() => {}) : null;
+      Promise.race([art, new Promise((r) => setTimeout(r, 1500))]).then(() => {
+        if (turn !== heroTurn) return;
+        void heroBox.offsetWidth;   // новые цифры встали за горизонт — отсюда они и поднимутся
+        heroBox.classList.remove('is-leaving');
+      });
+    }, LEAVE_MS);
   }
 
   /* ---------- полноэкранный таймер ---------- */
@@ -238,8 +274,9 @@
     if (ev.kind === 'personal') html += button('remove', T('btn.remove'), 'btn-danger');
     box.innerHTML = html;
     if (theaterScreen && theaterScreen.refs.pinBox) {
+      // закрепить можно то, что ещё может стоять на главном экране: вышедшее в прошлые дни туда не встанет
       const pinned = pinnedId() === ev.id;
-      theaterScreen.refs.pinBox.innerHTML = button('pin', pinned ? T('btn.unpin') : T('btn.pin'));
+      theaterScreen.refs.pinBox.innerHTML = TM.now() < heroEnd(ev) ? button('pin', pinned ? T('btn.unpin') : T('btn.pin')) : '';
     }
   }
 
@@ -252,7 +289,16 @@
     close.dataset.i18n = 'btn.close';
     close.textContent = T('btn.close');
     close.addEventListener('click', closeTheater);
-    theaterScreen.refs.title.parentElement.parentElement.prepend(close);
+    close.autofocus = true;   // окно игры открывается с фокусом на «Закрыть», а не на первой кнопке (плеере)
+    // шапка сайта под окном игры не видна: плеер темы стоит здесь, слева от «Закрыть»
+    const top = document.createElement('div');
+    top.className = 'theater-top';
+    const ost = document.createElement('div');
+    ost.className = 'ost';
+    ost.hidden = true;
+    top.append(ost, close);
+    theaterScreen.refs.title.parentElement.parentElement.prepend(top);
+    theaterScreen.refs.ost = ost;
     // описание и закрепление — под экраном: первый экран такой же, как главный
     const about = document.createElement('div');
     about.className = 'about';
@@ -279,9 +325,9 @@
     if (ev.at <= t) about += `<p class="about-history">${esc(TM.KIND[ev.kind].done)} ${esc(TM.relative(ev.at - t))}.</p>`;
     const credits = [];
     if (ev.art && ev.art.credit) credits.push(esc(T('about.credit', { credit: ev.art.credit })));
-    if (ev.ost && ev.ost.youtube) {
-      credits.push(`${esc(T('about.music', { track: `${ev.ost.artist} — ${ev.ost.title}` }))} · ` +
-        `<a href="${esc(Ost.url(ev.ost.youtube))}" target="_blank" rel="noopener">YouTube</a>`);
+    if (ev.ost && ev.ost.src) {
+      credits.push(esc(T('about.music', { track: `${ev.ost.artist} — ${ev.ost.title}` })) + (ev.ost.youtube
+        ? ` · <a href="${esc(Ost.url(ev.ost.youtube))}" target="_blank" rel="noopener">YouTube</a>` : ''));
     }
     if (credits.length) about += `<p class="about-credit">${credits.join('<br>')}</p>`;
     scr.refs.about.innerHTML = about;

@@ -1,14 +1,15 @@
 /*
  * T-MINUS: главная тема игры (OST).
  *
- * Тема звучит на странице игры (полноэкранный таймер), а если игра закреплена — и на главном экране.
- * Звук идёт из официальных загрузок на YouTube: плеер YouTube невидим, управление своё и минимальное —
- * кнопка «играть/пауза» и значок звука (наведите — появится громкость, нажмите — без звука).
- * API YouTube загружается только тогда, когда музыке пора играть.
+ * Тема звучит на странице игры (полноэкранный таймер) и на главном экране — у той игры, что на нём стоит:
+ * закреплённой, а если её нет — главного релиза.
+ * Звук — файлы самого сайта (assets/ost), обычный <audio>: так музыка играет везде, и на iPhone тоже.
+ * Управление своё и минимальное: кнопка «играть/пауза» и справа от неё значок звука (наведите — между ними
+ * выдвинется громкость, нажмите — без звука). Где сайт не может менять громкость (iPhone, iPad) или её
+ * негде показать (сенсорные экраны без наведения), значка нет: громкость там — кнопками устройства.
  *
- * Браузер не даёт сайту включить звук, пока посетитель ничего не нажал на странице. Поэтому, если сайт
- * открыли сразу на закреплённой игре или по ссылке #игра, кнопка темы мигает, а музыка начинается после
- * первого нажатия. Пауза, громкость и «без звука» запоминаются: после паузы темы молчат, пока музыку
+ * Браузер не даёт сайту включить звук, пока посетитель ничего не нажал на странице. Поэтому при открытии
+ * сайта кнопка темы мигает, а музыка начинается после первого нажатия где угодно на странице. Пауза, громкость и «без звука» запоминаются: после паузы темы молчат, пока музыку
  * не включат снова.
  */
 (function () {
@@ -22,9 +23,6 @@
   const BARS = 12;            // столбиков в ползунке громкости
   const FADE_IN = 1200;       // мс: тема нарастает…
   const FADE_OUT = 450;       // …и затихает при паузе и смене темы
-  const START_WAIT = 7000;    // мс: если звук так и не пошёл, кнопка ведёт на YouTube
-  const API_WAIT = 12000;     // мс: столько ждём API и плеер YouTube
-  const PS = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
 
   const ytUrl = (id) => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
 
@@ -37,9 +35,8 @@
     muted: !!(saved && saved.muted)
   };
   const savePrefs = () => TM.store.set(KEY, prefs);
-  const loud = () => (prefs.muted ? 0 : prefs.volume);   // громкость, которая звучит на самом деле
 
-  /* iOS не даёт сайтам менять громкость — там у значка звука остаётся только «без звука» */
+  /* iOS и iPadOS не дают сайтам менять громкость: audio.volume там всегда 1 */
   const fixedVolume = (() => {
     try {
       const a = document.createElement('audio');
@@ -47,128 +44,57 @@
       return a.volume !== 0.5;
     } catch (e) { return false; }
   })();
+  /* Ползунок громкости выезжает при наведении — на сенсорных экранах его не показать */
+  const hover = window.matchMedia('(hover: hover)');
+  const hasVolume = () => !fixedVolume && hover.matches;
+
+  /* Громкость, которая звучит на самом деле. Без значка звука — полная: её меняют кнопки устройства */
+  const loud = () => (!hasVolume() ? 1 : prefs.muted ? 0 : prefs.volume);
 
   /* ---------- что должно звучать ---------- */
 
-  let heroEv = null;   // закреплённая игра на главном экране
+  let heroEv = null;   // игра на главном экране
   let pageEv;          // игра на открытой странице; undefined — страница закрыта
-  const trackOf = (ev) => (ev && ev.ost && ev.ost.youtube ? ev.ost : null);
-  const desired = () => trackOf(pageEv !== undefined ? pageEv : heroEv);
+  const trackOf = (ev) => (ev && ev.ost && ev.ost.src ? ev.ost : null);
+  const desiredEv = () => (pageEv !== undefined ? pageEv : heroEv);
+  const desired = () => trackOf(desiredEv());
 
   /* Было ли на странице нажатие: без него браузер не включит звук */
   const UA = navigator.userActivation;
   let touched = false;
-  const activated = () => (UA ? UA.hasBeenActive : touched);
+  let blocked = false;   // браузер отказал в звуке — ждём следующего нажатия
+  const activated = () => !blocked && (UA ? UA.hasBeenActive : touched);
 
-  /* ---------- плеер ---------- */
+  /* ---------- плеер: один <audio> на весь сайт ---------- */
 
-  let api = null;          // загрузка API YouTube (Promise)
-  let player = null;
-  let ready = false;
-  let booting = false;
-  let readyTimer = 0;
-  let loadedId = '';       // видео в плеере
-  let wantPlay = false;    // плеер попросили играть
-  let pausing = false;     // плеер попросили остановиться: его «играю» до паузы не считается
+  // Один и тот же элемент: iOS разрешает звук элементу, который хоть раз включили нажатием,
+  // и дальше темы в нём сменяются уже без нажатий
+  const audio = new Audio();
+  audio.preload = 'none';
+  audio.loop = true;
+
+  let loadedSrc = '';      // файл в плеере
+  let wantPlay = false;    // плеер должен играть (или затихает перед сменой темы)
   let level = 0;           // нарастание и затухание, 0…1; громкость = (level × ползунок)²
   let fadeTimer = 0;
-  let pendingId = '';      // старая тема затихает, следом загрузится эта
-  let expectTimer = 0;
+  let seekTo = 0;          // откуда продолжить тему, когда файл загрузится
   let state = 'off';       // off | wait | loading | playing | error — для темы, которая должна звучать
-  let activeId = '';
-  const failed = new Set();     // видео, которые здесь не играют: кнопка открывает их на YouTube
+  let activeSrc = '';
+  const failed = new Set();     // файлы, которые не загрузились
   const positions = {};         // где остановилась каждая тема: вернулись к игре — тема продолжается
 
-  function loadApi() {
-    if (api) return api;
-    api = new Promise((resolve, reject) => {
-      if (window.YT && window.YT.Player) { resolve(window.YT); return; }
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => {
-        if (typeof prev === 'function') prev();
-        resolve(window.YT);
-      };
-      const s = document.createElement('script');
-      s.src = 'https://www.youtube.com/iframe_api';
-      s.async = true;
-      s.onerror = () => reject(new Error('YouTube API'));
-      document.head.appendChild(s);
-      setTimeout(() => reject(new Error('YouTube API timeout')), API_WAIT);
-    });
-    api.catch(() => { api = null; });   // следующая попытка загрузит API заново
-    return api;
-  }
-
-  function boot(id) {
-    if (booting) return;
-    booting = true;
-    loadApi().then((YT) => {
-      // плеер должен существовать на странице, но его не видно: он под фоном страницы и прозрачный
-      const host = document.createElement('div');
-      host.className = 'ost-host';
-      host.setAttribute('aria-hidden', 'true');
-      host.inert = true;
-      const slot = document.createElement('div');
-      host.appendChild(slot);
-      document.body.appendChild(host);
-      const vars = { autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0 };
-      if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
-      const start = Math.floor(resumeAt(id));
-      if (start) vars.start = start;
-      loadedId = id;
-      player = new YT.Player(slot, {
-        host: 'https://www.youtube-nocookie.com',
-        width: 200,
-        height: 200,
-        videoId: id,
-        playerVars: vars,
-        events: {
-          onReady() {
-            clearTimeout(readyTimer);
-            ready = true;
-            const frame = player.getIframe();
-            frame.tabIndex = -1;
-            frame.title = 'YouTube';
-            level = 0;
-            applyVolume();
-            sync();
-          },
-          onStateChange: (e) => onState(e.data),
-          onError: () => onError()
-        }
-      });
-      readyTimer = setTimeout(() => { if (!ready) giveUp(); }, API_WAIT);
-    }).catch(giveUp);
-  }
-
-  /* API или плеер не загрузились (нет интернета, YouTube недоступен) */
-  function giveUp() {
-    clearTimeout(readyTimer);
-    clearTimeout(expectTimer);
-    if (player && player.destroy) { try { player.destroy(); } catch (e) { /* уже нет */ } }
-    document.querySelectorAll('.ost-host').forEach((n) => n.remove());
-    player = null;
-    ready = false;
-    booting = false;
-    loadedId = '';
-    wantPlay = false;
-    if (activeId) failed.add(activeId);
-    sync();
-  }
-
   function applyVolume() {
-    if (!player || !ready) return;
     const v = level * loud();
-    player.setVolume(Math.round(100 * v * v));   // квадрат: слух воспринимает громкость не линейно
+    try { audio.volume = Math.min(1, Math.max(0, v * v)); } catch (e) { /* громкость не меняется */ }   // квадрат: слух воспринимает громкость не линейно
   }
 
-  /* Плавно меняет level; done — когда дошли до цели. Новый вызов отменяет прошлый вместе с его done */
+  /* Плавно меняет level; done — когда дошли до цели. Новый вызов отменяет прошлый вместе с его done.
+     Там, где громкость не меняется, плавности нет — всё сразу */
   function fade(target, ms, done) {
     clearInterval(fadeTimer);
     fadeTimer = 0;
-    pendingId = '';   // смена темы, которая ждала затухания, отменена
     const from = level;
-    if (!ms || Math.abs(target - from) < 0.01) {
+    if (!ms || fixedVolume || Math.abs(target - from) < 0.01) {
       level = target;
       applyVolume();
       if (done) done();
@@ -188,94 +114,104 @@
   }
 
   function remember() {
-    if (!player || !ready || !loadedId || !player.getCurrentTime) return;
-    const t = player.getCurrentTime();
-    if (t > 0) positions[loadedId] = t;
+    if (loadedSrc && audio.currentTime > 0) positions[loadedSrc] = audio.currentTime;
   }
 
-  const resumeAt = (id) => (positions[id] > 3 ? positions[id] : 0);
+  const resumeAt = (src) => (positions[src] > 3 ? positions[src] : 0);
 
-  /* Звук должен пойти: если не пошёл — тема здесь не играет, кнопка поведёт на YouTube */
-  function expect() {
-    clearTimeout(expectTimer);
-    let waits = 0;
-    const check = () => {
-      if (!wantPlay || state === 'playing') return;
-      // медленная сеть: плеер ещё грузит — подождём
-      if (player && player.getPlayerState && player.getPlayerState() === PS.BUFFERING && ++waits < 3) {
-        expectTimer = setTimeout(check, START_WAIT);
-        return;
-      }
-      failed.add(loadedId);
-      quiet();
-      sync();
-    };
-    expectTimer = setTimeout(check, START_WAIT);
+  /* Ставит в плеер другой файл — с того места, где эту тему оставили */
+  function load(src) {
+    remember();
+    if (!audio.paused) audio.pause();
+    loadedSrc = src;
+    seekTo = resumeAt(src);
+    audio.preload = 'auto';
+    audio.src = src;
+    if (seekTo) { try { audio.currentTime = seekTo; } catch (e) { /* перемотаем, когда файл загрузится */ } }
+  }
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (seekTo && Math.abs(audio.currentTime - seekTo) > 1 && seekTo < audio.duration) {
+      try { audio.currentTime = seekTo; } catch (e) { /* играем с начала */ }
+    }
+    seekTo = 0;
+  });
+
+  function start() {
+    wantPlay = true;
+    state = 'loading';
+    applyVolume();
+    let p;
+    try { p = audio.play(); } catch (e) { onPlayFail(e); return; }
+    if (p && p.catch) p.catch(onPlayFail);
+  }
+
+  function onPlayFail(err) {
+    if (!wantPlay) return;
+    const name = err && err.name;
+    if (name === 'AbortError') return;   // тему сменили или остановили раньше, чем она пошла
+    wantPlay = false;
+    if (name === 'NotAllowedError') {
+      blocked = true;   // браузер ждёт нажатия на странице: кнопка мигает
+    } else {
+      failed.add(loadedSrc);
+    }
+    sync();
   }
 
   /* Остановить сразу, без затухания */
   function quiet() {
     wantPlay = false;
     fade(0, 0);
-    if (player && ready) {
-      pausing = true;
-      player.pauseVideo();
-    }
+    remember();
+    if (!audio.paused) audio.pause();
   }
 
   /* Затихнуть и остановиться */
   function halt() {
-    clearTimeout(expectTimer);
     if (!wantPlay) return;
     wantPlay = false;
-    if (!player || !ready) return;
-    remember();
     fade(0, FADE_OUT, () => {
-      pausing = true;
-      player.pauseVideo();
+      remember();
+      if (!audio.paused) audio.pause();
     });
   }
 
   function play(track) {
-    const id = track.youtube;
-    state = 'loading';
-    if (!player) { boot(id); return; }
-    if (!ready) return;   // onReady вызовет sync()
-    if (loadedId !== id) {
-      // другая тема: старая затихает, новая продолжается с того места, где её оставили
-      remember();
+    const src = track.src;
+    if (loadedSrc !== src) {
+      if (loadedSrc && wantPlay && !audio.paused && level > 0.01) {
+        // другая тема: старая затихает, новая продолжается с того места, где её оставили
+        state = 'loading';
+        fade(0, FADE_OUT, () => { load(src); start(); });
+        return;
+      }
+      load(src);
+      start();
+      return;
+    }
+    if (!audio.paused) {
+      // уже играет (или затихала): возвращаем громкость
       wantPlay = true;
-      fade(0, FADE_OUT, () => {
-        pendingId = '';
-        loadedId = id;
-        pausing = false;
-        player.unMute();
-        player.loadVideoById({ videoId: id, startSeconds: resumeAt(id) });
-        expect();
-      });
-      if (fadeTimer) pendingId = id;   // затухание идёт: «играю» от старой темы до смены не считается
+      if (audio.readyState >= 3) {
+        state = 'playing';
+        fade(1, FADE_IN);
+      } else {
+        state = 'loading';
+      }
       return;
     }
-    wantPlay = true;
-    if (player.getPlayerState() === PS.PLAYING && !pausing) {
-      state = 'playing';
-      fade(1, FADE_IN);
-      return;
-    }
-    pausing = false;
-    player.unMute();
-    player.playVideo();
-    expect();
+    start();
   }
 
   /* Главное: сверяет, что должно звучать, с тем, что звучит */
   function sync() {
     const track = desired();
-    activeId = track ? track.youtube : '';
+    activeSrc = track ? track.src : '';
     if (!track || !prefs.on) {
       halt();
       state = 'off';
-    } else if (failed.has(track.youtube)) {
+    } else if (failed.has(track.src)) {
       halt();
       state = 'error';
     } else if (!activated()) {
@@ -284,49 +220,93 @@
     } else {
       play(track);
     }
+    describe();
     render();
   }
 
-  function onState(code) {
-    if (code === PS.PLAYING) {
-      if (pausing || pendingId) return;
-      clearTimeout(expectTimer);
-      const track = desired();
-      if (!prefs.on || !track || track.youtube !== loadedId) { quiet(); return; }
-      wantPlay = true;
-      state = 'playing';
-      fade(1, FADE_IN);
-      render();
-    } else if (code === PS.ENDED) {
-      positions[loadedId] = 0;
-      if (wantPlay) {   // по кругу
-        player.seekTo(0, true);
-        player.playVideo();
-      }
-    } else if (code === PS.PAUSED) {
-      if (pausing) { pausing = false; return; }
-      if (wantPlay && state === 'playing') {
-        // остановили не мы: клавишей паузы на клавиатуре или в системном плеере — запоминаем как паузу
-        wantPlay = false;
-        prefs.on = false;
-        savePrefs();
-        fade(0, 0);
-        state = 'off';
-        render();
-      }
-    }
-  }
+  audio.addEventListener('playing', () => {
+    if (!wantPlay || !activeSrc || loadedSrc !== activeSrc) return;   // старая тема перед сменой затихает дальше
+    state = 'playing';
+    fade(1, FADE_IN);
+    render();
+  });
 
-  function onError() {
-    clearTimeout(expectTimer);
-    failed.add(loadedId);
+  /* Сеть не успевает: тема снова «грузится» */
+  audio.addEventListener('waiting', () => {
+    if (!wantPlay || state !== 'playing') return;
+    state = 'loading';
+    render();
+  });
+
+  /* Остановили не мы: системный плеер, наушники, звонок — запоминаем как паузу */
+  audio.addEventListener('pause', () => {
+    if (!audio.paused || !wantPlay) return;   // паузу поставили мы, или тема уже снова играет
+    wantPlay = false;
+    prefs.on = false;
+    savePrefs();
+    fade(0, 0);
+    state = 'off';
+    render();
+  });
+
+  /* Включили не мы (системный плеер без Media Session): запоминаем как «играть» */
+  audio.addEventListener('play', () => {
+    if (wantPlay || audio.paused || fadeTimer) return;
+    const track = desired();
+    if (!track || track.src !== loadedSrc) { quiet(); return; }
+    prefs.on = true;
+    savePrefs();
+    wantPlay = true;
+    state = 'loading';
+    render();
+  });
+
+  audio.addEventListener('error', () => {
+    if (!loadedSrc || !audio.error) return;
+    failed.add(loadedSrc);
     quiet();
     sync();
+  });
+
+  /* Экран блокировки и клавиши мультимедиа: название темы, игра, арт и «играть/пауза» */
+  const MS = 'mediaSession' in navigator ? navigator.mediaSession : null;
+  if (MS) {
+    const on = (action, fn) => { try { MS.setActionHandler(action, fn); } catch (e) { /* не поддерживается */ } };
+    const setOn = (v) => () => {
+      prefs.on = v;
+      savePrefs();
+      if (v) blocked = false;
+      sync();
+    };
+    on('play', setOn(true));
+    on('pause', setOn(false));
+    on('stop', setOn(false));
+  }
+
+  let described = '';
+  function describe() {
+    if (!MS || typeof window.MediaMetadata !== 'function') return;
+    const ev = desiredEv();
+    const track = trackOf(ev);
+    const key = track ? ev.id + '|' + track.src : '';
+    if (key === described) return;
+    described = key;
+    if (!track) return;
+    const art = ev.art && (ev.art.small || ev.art.src);
+    try {
+      MS.metadata = new MediaMetadata({
+        title: track.title,
+        artist: track.artist,
+        album: ev.title,
+        artwork: art ? [{ src: new URL(art, location.href).href, sizes: '1280x720', type: 'image/webp' }] : []
+      });
+    } catch (e) { /* без описания */ }
   }
 
   /* Первое нажатие на странице: тема, которая ждала разрешения, начинается */
   function onGesture(e) {
     if (!UA) touched = true;
+    blocked = false;
     if (state !== 'wait' || !activated()) return;
     if (e.target instanceof Element && e.target.closest('.ost')) return;   // свои кнопки решают сами
     sync();
@@ -335,13 +315,18 @@
     window.addEventListener(type, onGesture, { capture: true, passive: true });
   });
 
+  /* Подключили мышь к планшету или отключили — значок звука появляется или пропадает, громкость следом */
+  const onHover = () => { applyVolume(); controls.forEach(paintVolume); };
+  if (hover.addEventListener) hover.addEventListener('change', onHover);
+  else if (hover.addListener) hover.addListener(onHover);
+
   /* ---------- управление: «играть/пауза» и значок звука ---------- */
 
   const controls = new Map();   // контейнер → элементы управления
 
   const ICON_PLAY = '<svg class="ost-icon ost-i-play" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6.5 4.2v11.6L16 10z"/></svg>';
   const ICON_PAUSE = '<svg class="ost-icon ost-i-pause" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5.5 4.5h3v11h-3zM11.5 4.5h3v11h-3z"/></svg>';
-  // тема здесь не играет: стрелка «открыть на YouTube»
+  // тема не загрузилась: стрелка «открыть на YouTube»
   const ICON_OUT = '<svg class="ost-icon ost-i-out" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7 13 14 6M8 6h6v6"/></svg>';
   // динамик: волны по громкости, крестик — без звука
   const ICON_SOUND = '<svg class="ost-icon ost-i-sound" viewBox="0 0 20 20" aria-hidden="true" focusable="false">' +
@@ -350,22 +335,20 @@
 
   function build(box) {
     const bars = Array.from({ length: BARS }, (_, i) => `<i style="--i:${i}"></i>`).join('');
-    const eq = '<i></i><i></i><i></i><i></i>';
     box.classList.toggle('is-fixed', fixedVolume);
     box.style.setProperty('--n', BARS);
     box.innerHTML =
-      '<span class="ost-sound">' +
-        `<button class="ost-mute" type="button" aria-pressed="false">${ICON_SOUND}</button>` +
-        // громкость выезжает слева от значка; столбики стоят на линии и отражаются под ней
-        '<span class="ost-vol"><span class="ost-meter">' +
-          `<span class="ost-bars" aria-hidden="true">${bars}</span>` +
-          `<span class="ost-bars is-refl" aria-hidden="true">${bars}</span>` +
-          '<input class="ost-range" type="range" min="0" max="100" step="1">' +
-        '</span></span>' +
-      '</span>' +
-      '<button class="ost-play" type="button">' + ICON_PLAY + ICON_PAUSE + ICON_OUT +
-        `<span class="ost-eq" aria-hidden="true"><span class="ost-eq-row">${eq}</span><span class="ost-eq-row is-refl">${eq}</span></span>` +
-      '</button>';
+      '<button class="ost-play" type="button">' + ICON_PLAY + ICON_PAUSE + ICON_OUT + '</button>' +
+      // значок звука справа от кнопки; громкость выдвигается между ними, столбики стоят на линии и отражаются под ней
+      (fixedVolume ? '' :
+        '<span class="ost-sound">' +
+          `<button class="ost-mute" type="button" aria-pressed="false">${ICON_SOUND}</button>` +
+          '<span class="ost-vol"><span class="ost-meter">' +
+            `<span class="ost-bars" aria-hidden="true">${bars}</span>` +
+            `<span class="ost-bars is-refl" aria-hidden="true">${bars}</span>` +
+            '<input class="ost-range" type="range" min="0" max="100" step="1">' +
+          '</span></span>' +
+        '</span>');
     const c = {
       box,
       track: null,
@@ -374,6 +357,7 @@
       range: box.querySelector('.ost-range')
     };
     c.btn.addEventListener('click', () => toggle(c));
+    if (!c.mute) return c;
     c.mute.addEventListener('click', toggleMute);
     c.range.addEventListener('input', () => setVolume(c.range.value / 100, false));
     c.range.addEventListener('change', savePrefs);
@@ -393,8 +377,8 @@
   }
 
   function viewOf(c) {
-    if (c.track.youtube === activeId) return state;
-    return failed.has(c.track.youtube) ? 'error' : 'off';
+    if (c.track.src === activeSrc) return state;
+    return failed.has(c.track.src) ? 'error' : 'off';
   }
 
   /* Названия на экране нет: оно в подсказке кнопки и для экранных чтецов */
@@ -402,27 +386,33 @@
     const view = viewOf(c);
     const name = `${c.track.artist} — ${c.track.title}`;
     const on = view === 'playing' || view === 'loading';
+    const yt = !!c.track.youtube;
     c.box.dataset.state = view;
+    c.box.classList.toggle('has-yt', yt);
     if (view === 'error') {
       c.btn.removeAttribute('aria-pressed');
-      c.btn.setAttribute('aria-label', T('ost.youtube', { track: name }));
+      c.btn.setAttribute('aria-label', yt ? T('ost.youtube', { track: name }) : T('ost.label', { track: name }));
     } else {
       c.btn.setAttribute('aria-pressed', String(on));
       c.btn.setAttribute('aria-label', T('ost.label', { track: name }));
     }
-    c.btn.title = T(on ? 'ost.pause' : view === 'wait' ? 'ost.wait' : view === 'error' ? 'ost.error' : 'ost.play') + '\n' + name;
-    c.mute.setAttribute('aria-label', T('ost.muteLabel'));
-    c.range.setAttribute('aria-label', T('ost.volume'));
+    const hint = on ? 'ost.pause' : view === 'wait' ? 'ost.wait' : view === 'error' ? (yt ? 'ost.error' : 'ost.retry') : 'ost.play';
+    c.btn.title = T(hint) + '\n' + name;
+    if (c.mute) {
+      c.mute.setAttribute('aria-label', T('ost.muteLabel'));
+      c.range.setAttribute('aria-label', T('ost.volume'));
+    }
     paintVolume(c);
   }
 
   function paintVolume(c) {
     const v = loud();
     const pct = Math.round(v * 100);
-    const text = pct ? pct + '%' : T('ost.muted');
     c.box.style.setProperty('--v', v.toFixed(3));
     c.box.dataset.level = pct === 0 ? '0' : v < 0.5 ? '1' : '2';
     c.box.classList.toggle('is-quiet', pct === 0);
+    if (!c.mute) return;
+    const text = pct ? pct + '%' : T('ost.muted');
     if (Number(c.range.value) !== pct) c.range.value = pct;
     c.range.setAttribute('aria-valuetext', text);
     c.range.title = `${T('ost.volume')}: ${text}`;
@@ -458,11 +448,17 @@
 
   function toggle(c) {
     const view = c.box.dataset.state;
-    if (view === 'error') {   // здесь тема не играет — слушать её можно на YouTube
-      window.open(ytUrl(c.track.youtube), '_blank', 'noopener');
-      return;
+    blocked = false;   // само нажатие на кнопку — разрешение на звук
+    if (view === 'error') {
+      if (c.track.youtube) {   // файл не загрузился — тему можно послушать на YouTube
+        window.open(ytUrl(c.track.youtube), '_blank', 'noopener');
+        return;
+      }
+      failed.delete(c.track.src);   // ссылки нет — пробуем ещё раз
+      prefs.on = true;
+    } else {
+      prefs.on = !(view === 'playing' || view === 'loading');
     }
-    prefs.on = !(view === 'playing' || view === 'loading');
     savePrefs();
     sync();
   }
@@ -483,11 +479,15 @@
       controls.set(box, c);
     }
     c.track = track;
+    // цвет игры для столбиков громкости: в шапке плеер стоит вне экрана игры и сам цвет не получает
+    const accent = ev.palette && ev.palette.accent;
+    if (accent) box.style.setProperty('--accent', accent);
+    else box.style.removeProperty('--accent');
     box.hidden = false;
   }
 
   window.TMOst = {
-    /* Главный экран: ev — закреплённая игра или null */
+    /* Главный экран: ev — игра на нём (закреплённая или главный релиз) */
     hero(box, ev) {
       heroEv = ev || null;
       mount(box, heroEv);
@@ -499,7 +499,7 @@
       mount(box, pageEv);
       sync();
     },
-    /* Страница игры закрыта: снова звучит закреплённая игра, если она есть */
+    /* Страница игры закрыта: снова звучит тема главного экрана */
     close() {
       if (pageEv === undefined) return;
       pageEv = undefined;
